@@ -7,6 +7,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **A git sha or a UUID no longer refuses as a national ID.** Digits glued to
+  a hex letter inside a run of 16 or more hex characters ("d3fc73812206542d77…"),
+  or inside a UUID that holds a letter, are no longer read as a personnummer or
+  any other national ID. A number written alone, with a dash, between spaces or
+  punctuation, or glued to a word that isn't all hex ("id3812206542") still
+  refuses.
+
 ## [0.1.4] - 2026-11-28
 
 ### Fixed

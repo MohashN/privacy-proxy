@@ -626,6 +626,63 @@ def test_a_separated_or_non_ascii_number_in_an_id_position_is_still_refused(writ
     assert [d.type for d in empty_list().inspect([written])] == ["SE_PERSONNUMMER"]
 
 
+# A git sha whose digits hold "3812206542", a valid personnummer (#24 in this repo):
+# it refused every session that listed the PRs while a branch had this head.
+SHA = "d3fc73812206542d77f8bdbab13dc5b0d02ebc34"
+HEX_PNR = "3812206542"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        SHA,
+        SHA.upper(),
+        f'{{"head_sha": "{SHA}"}}',
+        f"commit {SHA[:16]} merged",  # the shortest hex token that counts
+        "sha256:" + "ab" * 24 + HEX_PNR + "cdef12",  # a 64-character digest
+        f"deadbeef{HEX_PNR}cafebabe",  # letters on both sides
+        f"{HEX_PNR}abcdef",  # letters on one side
+        "123e4567-e89b-42d3-a456-a3812206542b",  # a UUID's last group
+        "ab381220-6542-4d3e-a456-426614174abc",  # a UUID's dash inside the match
+        '{"request_id": "123e4567-e89b-42d3-a456-a3812206542b"}',
+    ],
+)
+def test_a_digit_run_inside_a_hex_token_passes(written):
+    assert empty_list().inspect([written]) == []
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        HEX_PNR,
+        "381220-6542",
+        "19381220-6542",
+        f"pnr: {HEX_PNR}.",
+        f"({HEX_PNR})",
+        f'"{HEX_PNR}"',
+        f"id{HEX_PNR}",  # "i" is not hex
+        f"abc{HEX_PNR}",  # a hex token shorter than 16
+        f"deadbeef-{HEX_PNR}-cafebabe",  # a dash splits the token
+        f"zz{HEX_PNR}zzzzzzzz",  # letters, but not hex
+        f"19{HEX_PNR}0000",  # 16 digits and no letter
+        "cafe" * 3 + "381220-6542",  # a dashed number glued to hex
+        "123e4567-e89b-42d3-a456-3812206542",  # not a UUID: its last group is 10
+        "ａｂｃｄｅｆａｂ" + HEX_PNR,  # fullwidth letters are not hex
+    ],
+)
+def test_a_personnummer_outside_a_hex_token_is_still_refused(written):
+    assert [d.type for d in empty_list().inspect([written])] == ["SE_PERSONNUMMER"]
+
+
+def test_a_huge_hex_token_full_of_personnummer_is_read_in_linear_time():
+    import time
+
+    body = ("abcdef" + HEX_PNR) * 20_000
+    started = time.monotonic()
+    assert empty_list().inspect([body]) == []
+    assert time.monotonic() - started < BLOW_UP_SECONDS
+
+
 # A listed number glued to other digits (#20): the deny-list looks it up inside
 # any run of 11 or more digits (13 before #24); no general check runs on the windows.
 GLUED_LIST = ["191212121212", "1212121212"]
