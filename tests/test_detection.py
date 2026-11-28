@@ -1445,6 +1445,10 @@ def test_a_list_in_any_order_passes(monkeypatch, written):
         "4111111111111111 1 2 3 4 5 6 7",
         # An Amex in groups of 4, 6 and 5: a six-digit group is no list's.
         "1 2 3 4 5 3782 822463 10005",
+        # A group longer than five inside the match.
+        "1 2 3 4 5 4111 11111111 1111",
+        # Neighbours in other digits than ASCII are no list's groups.
+        "\uff11 \uff12 \uff13 \uff14 4111 1111 1111 1111",
     ],
 )
 def test_a_card_beside_fewer_than_eight_groups_is_refused(written):
@@ -1459,6 +1463,11 @@ def test_a_card_beside_fewer_than_eight_groups_is_refused(written):
         "4003 4004 4005 4006 4007 4008 4009 4010 4011 5500 0000 0000 0004",
         "1326 1327 1328 1331 1338 1339 1340 5500 0000 0000 0004",
         "4003 4004 4005 4006-5500-0000-0000-0004",
+        # A "." or a tab joins a chain too.
+        "4003.4004.4005.4006 5500.0000.0000.0004",
+        "4003\t4004\t4005\t4006\t5500 0000 0000 0004",
+        # A date written with dashes is three groups: card, CVV and a date pass.
+        "2026-11-28 4111 1111 1111 1111 123",
     ],
 )
 def test_a_card_inside_a_chain_of_eight_groups_passes(written):

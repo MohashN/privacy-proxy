@@ -606,7 +606,9 @@ _CHAIN_GROUP = re.compile(r"[0-9]{1,5}")
 _CHAIN_SEPARATOR = re.compile(r"[ .-]")
 # How many groups in a row, a card match's own counted, make a list (#27). A card is
 # four groups, its expiry and CVV three more ("4111 1111 1111 1111 12 26 123"), so
-# eight is the fewest that is never a card written out with its details.
+# eight still refuses a card written out with those details alone. One more short
+# number beside them (a zip code, a date written "2026-11-28") makes eight, and
+# the card passes: the gap accepted on #27.
 LIST_GROUPS = 8
 
 
