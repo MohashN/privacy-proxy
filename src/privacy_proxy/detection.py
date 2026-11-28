@@ -125,6 +125,8 @@ _NUMBERS = (
     *(e for e in _RECOGNISERS if e not in ("IT_FISCAL_CODE", "ES_NIF", "ES_NIE", "IBAN_CODE")),
     PHONE,
 )
+# The national IDs among them: what a hash's or a UUID's digits can't be (#24).
+_NATIONAL_IDS = tuple(e for e in _NUMBERS if e not in ("CREDIT_CARD", PHONE))
 # A phone's leniency per ``phone.match`` (#64). Both read any valid number;
 # ``grouped`` then drops a bare run of digits ("0701234567"), so only a number
 # written with a "+" or a separator counts. Not EXACT_GROUPING: it also drops valid
@@ -442,6 +444,74 @@ def known_id_position(text: str, start: int, end: int) -> bool:
     if not _ID_DIGITS.fullmatch(text, start, end):
         return False
     return _ID_POSITION.search(text, max(0, start - _ID_LOOKBACK), start) is not None
+
+
+_DIGITS = frozenset("0123456789")
+_HEX_LETTERS = frozenset("abcdefABCDEF")
+_HEX = _DIGITS | _HEX_LETTERS
+# The shortest run of hex characters read as a hash: a git sha shown at 16 or more,
+# a SHA-256 digest, a UUID's 32 digits run together. A short sha ("a1b2c3d") is not.
+HEX_TOKEN = 16
+# How far a match's run of digits is followed: a longer run is read as digits only.
+_HEX_LOOK = 64
+_ASCII_DIGITS = re.compile(r"[0-9]+")
+# A UUID as written: 8-4-4-4-12 hex digits.
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+_UUID_LENGTH = 36
+
+
+def inside_hex_token(text: str, start: int, end: int) -> bool:
+    """Whether a national-id match is digits inside a hash or a UUID (#24).
+
+    Presidio reads any 10 digits whose date and check digit pass as a personnummer,
+    with nothing required on either side, so a git sha's digits read as one about
+    one time in a few hundred ("d3fc73812206542d77f8...": "3812206542"), and a
+    session that lists its PRs is refused on every later turn. A match is dropped
+    when either holds:
+
+    - It is plain ASCII digits, and the unbroken run of digits that holds it has an
+      ASCII hex letter (a-f, either case) right before or after it, inside a run of
+      at least ``HEX_TOKEN`` hex characters with no separator between them.
+    - It lies inside a UUID (8-4-4-4-12 hex digits, no hex character right beside
+      it) that holds at least one hex letter, dashes included in the match or not.
+
+    A personnummer written alone, with a dash, between spaces or punctuation, or
+    glued to a word that isn't all hex ("id3812206542", "zz3812206542") is refused,
+    as is one glued to a short hex run ("abc3812206542"). The runs are followed a
+    bounded distance, so a huge token costs the same per match as a small one.
+
+    Accepted, as proposed on #24: a real number glued to hex letters on one side
+    or both into a run of 16 or more, its own digits counted ("cafe191212121212",
+    "deadbeef3812206542"), passes, as does one inside any UUID-shaped run with a
+    letter; so does one behind an invisible format character, which the view
+    removes ("deadbeef" + U+200B + "3812206542").
+    """
+    if _ASCII_DIGITS.fullmatch(text, start, end):
+        begin, stop = start, end
+        while begin > 0 and start - begin < _HEX_LOOK and text[begin - 1] in _DIGITS:
+            begin -= 1
+        while stop < len(text) and stop - end < _HEX_LOOK and text[stop] in _DIGITS:
+            stop += 1
+        before = text[begin - 1] if begin else ""
+        after = text[stop] if stop < len(text) else ""
+        if before in _HEX_LETTERS or after in _HEX_LETTERS:
+            left, right = begin, stop
+            while left > 0 and stop - left < HEX_TOKEN and text[left - 1] in _HEX:
+                left -= 1
+            while right < len(text) and right - left < HEX_TOKEN and text[right] in _HEX:
+                right += 1
+            if right - left >= HEX_TOKEN:
+                return True
+    for at in range(max(0, end - _UUID_LENGTH), start + 1):
+        stop = at + _UUID_LENGTH
+        if (
+            _UUID.fullmatch(text, at, stop)
+            and not (at and text[at - 1] in _HEX)
+            and not (stop < len(text) and text[stop] in _HEX)
+            and not _HEX_LETTERS.isdisjoint(text[at:stop])
+        ):
+            return True
+    return False
 
 
 # Four groups of four ASCII digits, one space between them.
@@ -1210,8 +1280,8 @@ class Scanner:
         """Each Presidio and phone match in ``text`` that counts, with its Detection.
 
         ``view`` is ``_presidio_view``'s, and the matches' offsets are its own. What
-        ``float_noise``, ``consecutive_numbers``, ``recent_run_together`` and
-        ``known_id_position`` let pass is not among them, so what is masked is
+        ``float_noise``, ``consecutive_numbers``, ``recent_run_together``,
+        ``known_id_position`` and ``inside_hex_token`` let pass is not among them, so what is masked is
         exactly what would refuse.
         """
         fraction = _fraction_view(text)
@@ -1248,6 +1318,10 @@ class Scanner:
             ):
                 continue
             if result.entity_type == "SE_PERSONNUMMER" and known_id_position(
+                view, result.start, result.end
+            ):
+                continue
+            if result.entity_type in _NATIONAL_IDS and inside_hex_token(
                 view, result.start, result.end
             ):
                 continue
