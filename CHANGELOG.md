@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-11-28
+
 ### Fixed
 
 - **A git sha or a UUID no longer refuses as a national ID.** Digits glued to
