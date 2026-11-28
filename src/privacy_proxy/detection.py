@@ -480,8 +480,11 @@ def inside_hex_token(text: str, start: int, end: int) -> bool:
     as is one glued to a short hex run ("abc3812206542"). The runs are followed a
     bounded distance, so a huge token costs the same per match as a small one.
 
-    Accepted, as proposed on #24: a real number glued between hex letters into a
-    run of 16 or more ("deadbeef3812206542") passes, as does one inside a UUID.
+    Accepted, as proposed on #24: a real number glued to hex letters on one side
+    or both into a run of 16 or more, its own digits counted ("cafe191212121212",
+    "deadbeef3812206542"), passes, as does one inside any UUID-shaped run with a
+    letter; so does one behind an invisible format character, which the view
+    removes ("deadbeef" + U+200B + "3812206542").
     """
     if _ASCII_DIGITS.fullmatch(text, start, end):
         begin, stop = start, end
