@@ -1,6 +1,7 @@
 import gzip
 import io
 import json
+import random
 from datetime import date
 from pathlib import Path
 
@@ -1084,25 +1085,13 @@ def test_a_loop_over_four_issue_numbers_passes():
     assert empty_list().inspect(["for n in 4003 4004 4005 4006; do"]) == []
 
 
-def test_no_card_is_hidden_behind_a_list():
-    card = "5500 0000 0000 0004"
-    passing = [
-        written
-        for length in range(4, 13)
-        for written in (
-            f"{' '.join(str(4003 + i) for i in range(length))} {card}",
-            f"{' '.join(str(4003 + i) for i in range(length))}-{card}",
-        )
-        if not empty_list().inspect([written])
-    ]
+@pytest.mark.parametrize("length", [103, 104, 200])
+def test_a_list_too_long_to_read_to_its_end_passes(length):
+    # Past a hundred numbers each way the ascending rule gives up, and the chain
+    # rule, which reads only eight groups, lets the list through (#27).
+    written = " ".join(str(n) for n in range(4003, 4003 + length))
 
-    assert passing == []
-
-
-def test_a_list_too_long_to_read_to_its_end_is_refused():
-    written = " ".join(str(n) for n in range(4003, 4203))
-
-    assert {d.type for d in empty_list().inspect([written])} == {"CREDIT_CARD"}
+    assert empty_list().inspect([written]) == []
 
 
 @pytest.mark.parametrize("length", [4, 5, 6, 8])
@@ -1134,26 +1123,20 @@ def test_ascending_issue_numbers_with_gaps_pass(written):
 def test_no_card_is_hidden_beside_a_list_with_gaps(monkeypatch):
     numbers = [1300, 1326, 1327, 1328, 1331, 1338, 1339, 1340, 1352, 1360]
     card = "5500 0000 0000 0004"
+    # Up to three numbers: with four or more, the chain holds eight groups (#27).
     texts = [
         written
-        for length in range(4, len(numbers) + 1)
+        for length in range(1, 4)
         for listed in (" ".join(map(str, numbers[:length])),)
         for written in (f"{listed} {card}", f"{listed}-{card}", f"{card} {listed}")
     ]
     passing = {written for written in texts if not empty_list().inspect([written])}
     monkeypatch.setattr(detection, "consecutive_numbers", lambda *_: False)
+    monkeypatch.setattr(detection, "number_chain", lambda *_: False)
     # A card Presidio's scan misses whatever the list check says is not this check's.
     missed = {written for written in texts if not empty_list().inspect([written])}
 
     assert passing == missed
-
-
-@pytest.mark.parametrize(("length", "refused"), [(103, False), (104, True)])
-def test_a_list_is_read_at_most_a_hundred_numbers_each_way(length, refused):
-    # A list of 104 holds a match with 100 numbers on one side.
-    written = " ".join(str(n) for n in range(4003, 4003 + length))
-
-    assert bool(empty_list().inspect([written])) is refused
 
 
 def test_a_neighbour_with_a_leading_zero_breaks_the_list():
@@ -1188,7 +1171,8 @@ def test_a_list_followed_by_a_number_too_short_to_end_a_card_passes(written):
 
 def test_a_card_after_a_list_is_still_refused_with_the_short_tail_rule():
     # The card is 16 digits: far more than the one or two the short tail allows (#21).
-    written = "1388 1389 1390 1391 5500 0000 0000 0004"
+    # Run together, as spaced it sits in a chain of eight groups, which passes (#27).
+    written = "1388 1389 1390 1391 5500000000000004"
 
     assert {d.type for d in empty_list().inspect([written])} == {"CREDIT_CARD"}
 
@@ -1213,7 +1197,6 @@ def test_a_card_after_a_list_is_still_refused_with_the_short_tail_rule():
         "12 1326 1327 1328 1331",
         "1326 1327 1328 1331 13321",
         "1326 1327 1328 1331 1340 1111 1111",
-        "1326 1327 1328 1331 1338 1339 1340 5500 0000 0000 0004",
         # Another number right beside the list: a card could overlap its end.
         "4003 4004 4005 4006 1111",
         "4003 4004 4005 4006 1111 1111 1111",
@@ -1230,9 +1213,6 @@ def test_a_card_after_a_list_is_still_refused_with_the_short_tail_rule():
         # The list goes on, then something else: a card could start at 4005 or 4006.
         "4003 4004 4005 4006 4007 1111 1111",
         "4003 4004 4005 4006 4007 4008 1111",
-        # A card right after a longer list: the next match would straddle the two.
-        "4003 4004 4005 4006 4007 4008 4009 5500 0000 0000 0004",
-        "4003 4004 4005 4006 4007 4008 4009 4010 4011 5500 0000 0000 0004",
         # One or two digits end no card, unless more digits are joined on (#21).
         "4003 4004 4005 4006 123",
         "4003 4004 4005 4006 12 3456",
@@ -1420,3 +1400,68 @@ def test_pattern_matches_past_the_deadline_refuse(tmp_path, monkeypatch):
         scanner._inspect(personnummer, date.today(), time.monotonic() - 1)
     # Stopped at the first match, not after reading all fifty.
     assert hashed == []
+
+
+# --- A chain of eight or more short groups is a list, not a card (#27) ---
+
+# The list from #27's report, numbers sorted as text, filled out to 90 numbers.
+REPORTED = [1396, 1405, 1408, 1410, 1413, 1418, 1420, 204, 291, 305, 494, 495, 537, 538]
+SORTED_AS_TEXT = " ".join(
+    sorted(map(str, {*REPORTED, *random.Random(0).sample(range(200, 1500), 76)}))
+)
+_RANDOM = random.Random(0)
+SHUFFLED = " ".join(str(_RANDOM.randrange(1000, 10000)) for _ in range(30))
+
+
+@pytest.mark.parametrize("written", [SORTED_AS_TEXT, SHUFFLED])
+def test_a_list_in_any_order_passes(monkeypatch, written):
+    assert empty_list().inspect([written]) == []
+    # Without the chain rule, the list holds a card-shaped window that passes Luhn.
+    monkeypatch.setattr(detection, "number_chain", lambda *_: False)
+    assert "CREDIT_CARD" in {d.type for d in empty_list().inspect([written])}
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "4111 1111 1111 1111",
+        "4111-1111-1111-1111",
+        "4111111111111111",
+        "paid with 4111 1111 1111 1111 yesterday",
+        "paid with 4111-1111-1111-1111 yesterday",
+        "paid with 4111111111111111 yesterday",
+        # The CVV after the card.
+        "4111 1111 1111 1111 123",
+        "4111-1111-1111-1111 123",
+        "4111111111111111 123",
+        # One short number beside the card in a line of text.
+        "order 12 4111 1111 1111 1111 thanks",
+        "card 4111 1111 1111 1111 exp 12/26",
+        # The card, its expiry and CVV: seven groups, one short of a list.
+        "4111 1111 1111 1111 12 26 123",
+        "1 2 3 4111 1111 1111 1111",
+        # Run together, the card is one long group: no list holds it.
+        "1 2 3 4 5 6 7 4111111111111111",
+        "4111111111111111 1 2 3 4 5 6 7",
+        # An Amex in groups of 4, 6 and 5: a six-digit group is no list's.
+        "1 2 3 4 5 3782 822463 10005",
+    ],
+)
+def test_a_card_beside_fewer_than_eight_groups_is_refused(written):
+    assert [d.type for d in empty_list().inspect([written])] == ["CREDIT_CARD"]
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "1 4111 1111 1111 1111 12 26 123",
+        "4003 4004 4005 4006 4007 4008 4009 5500 0000 0000 0004",
+        "4003 4004 4005 4006 4007 4008 4009 4010 4011 5500 0000 0000 0004",
+        "1326 1327 1328 1331 1338 1339 1340 5500 0000 0000 0004",
+        "4003 4004 4005 4006-5500-0000-0000-0004",
+    ],
+)
+def test_a_card_inside_a_chain_of_eight_groups_passes(written):
+    # Accepted, as decided on #27: a card in groups of at most five digits beside
+    # four or more other short numbers passes.
+    assert empty_list().inspect([written]) == []

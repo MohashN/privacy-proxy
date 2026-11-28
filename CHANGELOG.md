@@ -7,6 +7,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **A list of numbers in any order no longer refuses as a card.** When a
+  card-shaped match sits in a chain of 8 or more groups of at most five digits
+  (`… 1418 1420 204 291 305 494 …`, a list sorted as text or not sorted at all),
+  it passes. A card on its own, with its CVV, or with its expiry and CVV
+  (`4111 1111 1111 1111 12 26 123`) still refuses, as does one written run
+  together. A card in groups next to four or more other short numbers now passes.
+
 ## [0.1.5] - 2026-11-28
 
 ### Fixed
