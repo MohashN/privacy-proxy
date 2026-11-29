@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-11-29
+
 ### Fixed
 
 - **A list of numbers in any order no longer refuses as a card.** When a
