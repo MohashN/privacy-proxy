@@ -600,6 +600,56 @@ def consecutive_numbers(text: str, start: int, end: int) -> bool:
     return True
 
 
+# A group of a number list: one to five ASCII digits. A card's groups are never more
+# than five long, nor is any issue number a list is made of.
+_CHAIN_GROUP = re.compile(r"[0-9]{1,5}")
+_CHAIN_SEPARATOR = re.compile(r"[ .-]")
+# How many groups in a row, a card match's own counted, make a list (#27). A card is
+# four groups, its expiry and CVV three more ("4111 1111 1111 1111 12 26 123"), so
+# eight still refuses a card written out with those details alone. One more short
+# number beside them (a zip code, a date written "2026-11-28") makes eight, and
+# the card passes: the gap accepted on #27.
+LIST_GROUPS = 8
+
+
+def number_chain(text: str, start: int, end: int) -> bool:
+    """Whether a card match sits in a chain of ``LIST_GROUPS`` or more short groups (#27).
+
+    A list of issue numbers sorted as text ("1418 1420 204 291 305"), or not sorted
+    at all, breaks ``consecutive_numbers``'s rule, and any four 4-digit numbers in a
+    row pass the Luhn check about one time in ten. Every group of the match must be
+    one to five ASCII digits, and with the numbers beside it, across one space, "."
+    or "-", read outward until one is not such a group, the chain must hold
+    ``LIST_GROUPS`` groups. Only that many are read, so the time a match takes stays
+    bounded. ``text`` is ``_fraction_view``'s: a tab or no-break space reads as a
+    space, and a "." not.
+
+    Accepted, as decided on #27: a card written in groups of at most five digits,
+    inside a chain of ``LIST_GROUPS`` or more such groups (a card beside four or more
+    other short numbers), passes. One written run together is one long group, and
+    still refuses.
+    """
+    groups = _CHAIN_SEPARATOR.split(text[start:end])
+    if not all(_CHAIN_GROUP.fullmatch(group) for group in groups):
+        return False
+    count = len(groups)
+    at = start
+    while count < LIST_GROUPS:
+        before = _NUMBER_BEFORE.search(text[max(0, at - _NUMBER_LOOK) : at])
+        if before is None or not _CHAIN_GROUP.fullmatch(before[1]):
+            break
+        count += 1
+        at -= len(before[0])
+    at = end
+    while count < LIST_GROUPS:
+        after = _NUMBER_AFTER.match(text, at, at + _NUMBER_LOOK)
+        if after is None or not _CHAIN_GROUP.fullmatch(after[1]):
+            break
+        count += 1
+        at = after.end()
+    return count >= LIST_GROUPS
+
+
 @dataclass(frozen=True)
 class _Found:
     """One Presidio or phone match on ``_presidio_view``'s text."""
@@ -1280,7 +1330,7 @@ class Scanner:
         """Each Presidio and phone match in ``text`` that counts, with its Detection.
 
         ``view`` is ``_presidio_view``'s, and the matches' offsets are its own. What
-        ``float_noise``, ``consecutive_numbers``, ``recent_run_together``,
+        ``float_noise``, ``consecutive_numbers``, ``number_chain``, ``recent_run_together``,
         ``known_id_position`` and ``inside_hex_token`` let pass is not among them, so what is masked is
         exactly what would refuse.
         """
@@ -1305,8 +1355,9 @@ class Scanner:
                 fraction, result.start, result.end
             ):
                 continue
-            if result.entity_type == "CREDIT_CARD" and consecutive_numbers(
-                fraction, result.start, result.end
+            if result.entity_type == "CREDIT_CARD" and (
+                consecutive_numbers(fraction, result.start, result.end)
+                or number_chain(fraction, result.start, result.end)
             ):
                 continue
             matched = view[result.start : result.end]
