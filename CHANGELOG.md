@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-14
+
 ### Fixed
 
 - **One slow PDF extraction no longer refuses that PDF until a restart.** A
