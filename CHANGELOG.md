@@ -7,6 +7,18 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **One slow PDF extraction no longer refuses that PDF until a restart.** A
+  `PDF_TOO_SLOW` verdict is no longer cached: the next request carrying the PDF
+  reads it again. Before, one stalled extraction of a PDF that normally takes
+  0.25 s refused every later turn that resent it.
+
+### Changed
+
+- **A PDF has 10 s to extract, up from 2 s**, so a stalled moment passes on the
+  first try. The whole request's check still has 10 s.
+
 ## [0.1.6] - 2026-11-29
 
 ### Fixed

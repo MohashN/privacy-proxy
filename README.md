@@ -120,7 +120,8 @@ tool calls and tool results):
   like message text, with each link's description and address. A PDF with a form or
   annotations other than plain links is refused whole (`PDF_NOT_FLAT`), as is one
   that can't be parsed or is encrypted (`PDF_UNREADABLE`), runs over 100 pages
-  (`PDF_TOO_LONG`) or takes over 2 s to extract (`PDF_TOO_SLOW`).
+  (`PDF_TOO_LONG`) or takes over 10 s to extract (`PDF_TOO_SLOW`). A slow extraction
+  refuses only that request: the next one carrying the PDF reads it again.
 
 A body the proxy can't read the way a provider would is refused as
 `UNREADABLE_BODY`: not JSON, a key given twice, or compressed, and on the API lane
