@@ -427,22 +427,48 @@ async def test_an_extraction_past_its_time_is_refused(monkeypatch):
     assert response.status_code == 200
 
 
-def test_an_extraction_past_its_own_time_stops_at_the_next_page_and_is_cached(monkeypatch):
+def test_an_extraction_past_its_own_time_stops_at_the_next_page():
     assert detection._pdf_text(b64(pdf("one", "two")), -1) == Detection("PDF_TOO_SLOW", None)
 
+
+def test_an_extraction_past_its_own_time_is_not_cached(monkeypatch):
+    # A stall is the proxy's moment, not the PDF's: the next turn extracts it again,
+    # rather than the one overrun refusing that PDF until a restart.
+    verdicts = [Detection("PDF_TOO_SLOW", None), "the datasheet's text"]
     calls = []
-    monkeypatch.setattr(
-        detection, "_pdf_text", lambda d, s: calls.append(d) or Detection("PDF_TOO_SLOW", None)
-    )
+    monkeypatch.setattr(detection, "_pdf_text", lambda d, s: calls.append(d) or verdicts.pop(0))
     texts = detection.PdfTexts()
-    assert texts.text("slow pdf") == texts.text("slow pdf") == Detection("PDF_TOO_SLOW", None)
-    assert len(calls) == 1
+
+    assert texts.text("pdf") == Detection("PDF_TOO_SLOW", None)
+    assert texts.text("pdf") == texts.text("pdf") == "the datasheet's text"
+    assert len(calls) == 2
+
+
+async def test_a_turn_after_an_extraction_that_overran_passes(monkeypatch):
+    real = detection._pdf_text
+    overran = []
+
+    def stalls_once(data, seconds):
+        if not overran:
+            overran.append(data)
+            return Detection("PDF_TOO_SLOW", None)
+        return real(data, seconds)
+
+    monkeypatch.setattr(detection, "_pdf_text", stalls_once)
+    body = json.loads(anthropic_turn("claude-sonnet-5-5", document(fresh())))
+
+    response, upstream = await send(body)
+    assert refusal(response) == "privacy-proxy: refused (PDF_TOO_SLOW)"
+    assert upstream.requests == []
+
+    response, _ = await send(body)
+    assert response.status_code == 200
 
 
 def test_the_limits_are_the_decided_ones():
     assert (detection.PDF_MAX_PAGES, detection.PDF_MAX_SECONDS, detection.PDF_CACHE_SIZE) == (
         100,
-        2.0,
+        10.0,
         64,
     )
 

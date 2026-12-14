@@ -180,9 +180,11 @@ CACHE_SIZE = 100_000
 
 # A PDF's limits (#10, R2): pypdf parses untrusted input, so a crafted or huge PDF is
 # refused rather than allowed to stall the proxy. Its extracted text is cached by the
-# SHA-256 of its base64 data, since every turn resends it (R3).
+# SHA-256 of its base64 data, since every turn resends it (R3). A one-page datasheet
+# takes about 0.25 s; the time limit leaves room for a stalled moment, since an
+# overrun refuses that turn.
 PDF_MAX_PAGES = 100
-PDF_MAX_SECONDS = 2.0
+PDF_MAX_SECONDS = 10.0
 PDF_CACHE_SIZE = 64
 # Extractions that may run at once. One that overruns its time is abandoned, not
 # killed: it stops itself at its next page, and the spare workers keep the next
@@ -1066,9 +1068,11 @@ class PdfTexts:
 
     In memory only, ``PDF_CACHE_SIZE`` entries, least recently used out; nothing is
     written to disk, and it is gone at restart. Only an extraction's own verdict is
-    kept: a caller that gave up waiting is told ``PDF_TOO_SLOW``, but the PDF is not
-    marked so for later turns unless its own extraction overran too. One PDF in
-    several requests at once is extracted once.
+    kept, and never ``PDF_TOO_SLOW``: a caller that gave up waiting, or an extraction
+    that overran its time, refuses that turn, and the next turn extracts the PDF
+    again. A stall may be the proxy's moment rather than the PDF's, and a cached
+    overrun would refuse that PDF until a restart. One PDF in several requests at
+    once is extracted once.
     """
 
     def __init__(self) -> None:
@@ -1103,6 +1107,8 @@ class PdfTexts:
         found = Detection("PDF_UNREADABLE", None) if error is not None else done.result()
         with self._lock:
             self._running.pop(key, None)
+            if found == Detection("PDF_TOO_SLOW", None):
+                return
             self._cache[key] = found
             if len(self._cache) > PDF_CACHE_SIZE:
                 self._cache.popitem(last=False)
@@ -1162,7 +1168,7 @@ class Scanner:
             return [Detection("MEDIA_TO_UNTRUSTED", None)]
         refused: dict[Detection, None] = {}
         for data in dict.fromkeys(media.pdfs):
-            # Each PDF may take its own 2 s; many of them share the request's limit.
+            # Each PDF may take its own PDF_MAX_SECONDS; many of them share the request's limit.
             if time.monotonic() > deadline:
                 return [*refused, Detection("SCAN_TOO_SLOW", None)]
             text = self.pdfs.text(data)
