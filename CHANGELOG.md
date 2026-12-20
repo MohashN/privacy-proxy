@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-20
+
 ### Fixed
 
 - **A git diff's `index` line no longer refuses as a card.** A blob id that is all
