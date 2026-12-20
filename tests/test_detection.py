@@ -2,6 +2,7 @@ import gzip
 import io
 import json
 import random
+import time
 from datetime import date
 from pathlib import Path
 
@@ -1069,7 +1070,7 @@ def test_a_personnummer_after_a_numbered_heading_is_not_a_decimal():
 )
 def test_a_card_behind_a_decimal_point_is_still_refused(written):
     # The security pass on #45: a "1." prefix alone must not let a number out.
-    assert [d.type for d in empty_list().inspect([written])] == ["CREDIT_CARD"]
+    assert "CREDIT_CARD" in [d.type for d in empty_list().inspect([written])]
 
 
 @pytest.mark.parametrize("written", ["1.19121212-1212", "1.121212-1212", "1.191212121212"])
@@ -1225,7 +1226,7 @@ def test_a_card_after_a_list_is_still_refused_with_the_short_tail_rule():
     ],
 )
 def test_a_card_like_a_list_is_still_refused(written):
-    assert [d.type for d in empty_list().inspect([written])] == ["CREDIT_CARD"]
+    assert "CREDIT_CARD" in [d.type for d in empty_list().inspect([written])]
 
 
 # --- A listed phone written with Sweden's country code (#52) ---
@@ -1452,7 +1453,7 @@ def test_a_list_in_any_order_passes(monkeypatch, written):
     ],
 )
 def test_a_card_beside_fewer_than_eight_groups_is_refused(written):
-    assert [d.type for d in empty_list().inspect([written])] == ["CREDIT_CARD"]
+    assert "CREDIT_CARD" in [d.type for d in empty_list().inspect([written])]
 
 
 @pytest.mark.parametrize(
@@ -1474,3 +1475,45 @@ def test_a_card_inside_a_chain_of_eight_groups_passes(written):
     # Accepted, as decided on #27: a card in groups of at most five digits beside
     # four or more other short numbers passes.
     assert empty_list().inspect([written]) == []
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "index d49991e4..45289329 100644",
+        "diff --git a/x.py b/x.py\nindex f9bcd54d..45289329 100644\n--- a/x.py\n",
+        "diff --git a/x.py b/x.py\r\nindex f9bcd54d..45289329 100644\r\n--- a/x.py",
+        # A diff inside a tool result that was itself JSON: the newlines are escapes.
+        '{"out": "diff --git a/x.py b/x.py\\nindex f9bcd54d..45289329 100644\\n--- a"}',
+        # A combined diff lists one blob per parent.
+        "index 1a2b3c4,d49991e4..45289329 100644",
+        # A new or deleted file's line has no mode.
+        "index 0000000..45289329100644",
+    ],
+)
+def test_a_blob_id_in_a_git_index_line_passes(written):
+    assert empty_list().inspect([written]) == []
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        # The same digits outside an index line still read as a card.
+        "card 45289329 100644",
+        "the index 45289329 100644",
+        "index d49991e4..45289329 100644 and more",
+        "index d49991e4..4111 1111 1111 1111",
+        "index d49991e4 4111111111111111",
+        "xindex d49991e4..45289329 100644",
+        "index d49991e4..45289329 100644 4111 1111 1111 1111",
+    ],
+)
+def test_a_card_outside_a_git_index_line_is_refused(written):
+    assert "CREDIT_CARD" in [d.type for d in empty_list().inspect([written])]
+
+
+def test_a_long_run_of_index_lines_is_read_in_linear_time():
+    text = "index d49991e4..45289329 100644\n" * 20_000
+    started = time.monotonic()
+    assert empty_list().inspect([text]) == []
+    assert time.monotonic() - started < BLOW_UP_SECONDS

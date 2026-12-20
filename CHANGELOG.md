@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **A git diff's `index` line no longer refuses as a card.** A blob id that is all
+  digits, with the file mode after it (`index d49991e4..45289329 100644`), passes
+  the Luhn check about one time in ten, and refused every later turn of a session
+  that had read the diff. A card match that lies in an `index <ids>..<id>[ <mode>]`
+  line, the whole line in that shape, now passes.
+
 ## [0.1.7] - 2026-12-14
 
 ### Fixed
