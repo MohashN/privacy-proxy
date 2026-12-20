@@ -7,6 +7,15 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **A number below one no longer refuses as a personnummer.** A constant such as
+  `0.2309699292` (a colour-space matrix entry) holds ten digits that form a
+  coordination number with a valid check digit, and refused every later turn of a
+  session that wrote it. A personnummer match that is the whole fraction of
+  `0.<digits>`, with no digit or `.` before the `0`, now passes; `1.<digits>`,
+  `10.<digits>` and `0.<six digits>-<four>` are still refused.
+
 ## [0.1.8] - 2026-12-20
 
 ### Fixed
