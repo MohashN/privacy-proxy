@@ -176,3 +176,31 @@ def test_the_swedish_rules_still_hold_with_every_country_on():
     long = scanner.inspect(["19121212-1212"])
     assert [d.type for d in short] == ["SE_PERSONNUMMER"]
     assert short == long
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        "0.2309699292",
+        "m_ + 0.2309699292 * s_",
+        "(0.2309699292, -1.2684380046)",
+    ],
+)
+def test_a_number_below_one_holding_a_coordination_number_passes(sample):
+    # 2309699292: 23-09-69 is a coordination number for 2023-09-09, and its check
+    # digit holds. As the fraction of "0." it is a constant, not a personnummer.
+    assert kinds(Scanner(), sample) == set()
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        "1.2309699292",
+        "10.2309699292",
+        "1.0.2309699292",
+        "0.230969-9292",
+        "2309699292",
+    ],
+)
+def test_a_personnummer_not_the_whole_fraction_of_zero_point_still_refuses(sample):
+    assert "SE_PERSONNUMMER" in kinds(Scanner(), sample)

@@ -341,6 +341,24 @@ def float_noise(fraction_view: str, start: int, end: int) -> bool:
     return len(significant) >= FLOAT_DIGITS and _ROUNDING_NOISE.search(run.group()) is not None
 
 
+def zero_point_fraction(fraction_view: str, start: int, end: int) -> bool:
+    """Whether a personnummer match is the whole fraction of a number below one.
+
+    A constant in code or a result, "0.2309699292", holds ten digits that form a
+    date (a coordination number counts its day plus 60) and pass the check digit.
+    Nobody writes a personnummer as "0.<digits>", so the match passes when all of
+    these hold: "0." comes right before it, with no digit or "." before that "0";
+    its digits are one unbroken run that ends where the match ends. "1.<digits>",
+    "10.<digits>", "1.0.<digits>" and "0.<six digits>-<four>" are still refused.
+    """
+    if start < 2 or fraction_view[start - 2 : start] != "0.":
+        return False
+    if start >= 3 and (fraction_view[start - 3] == "." or "0" <= fraction_view[start - 3] <= "9"):
+        return False
+    run = _DIGIT_RUN_AT.match(fraction_view, start)
+    return run is not None and run.end() == end
+
+
 def _dash_view(text: str) -> str:
     """``text`` as the deny-list's split-run search reads it (#24, #43).
 
@@ -1412,8 +1430,9 @@ class Scanner:
                 matched, today
             ):
                 continue
-            if result.entity_type == "SE_PERSONNUMMER" and known_id_position(
-                view, result.start, result.end
+            if result.entity_type == "SE_PERSONNUMMER" and (
+                known_id_position(view, result.start, result.end)
+                or zero_point_fraction(fraction, result.start, result.end)
             ):
                 continue
             if result.entity_type in _NATIONAL_IDS and inside_hex_token(
