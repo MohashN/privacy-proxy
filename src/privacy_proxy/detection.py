@@ -613,6 +613,43 @@ _CHAIN_SEPARATOR = re.compile(r"[ .-]")
 # the card passes: the gap accepted on #27.
 LIST_GROUPS = 8
 
+# A git diff's "index" line: two or more blob ids (a combined diff lists one per
+# parent, comma-separated) and the file mode, if it didn't change.
+_GIT_INDEX = re.compile(
+    r"index [0-9a-fA-F]{7,64}(?:,[0-9a-fA-F]{7,64})*\.\.[0-9a-fA-F]{7,64}(?: [0-7]{6})?"
+)
+# How far back "index " is looked for: the longest line _GIT_INDEX reads with three
+# parents, so the time a match takes stays bounded.
+_GIT_INDEX_LOOK = 6 + 3 * 65 + 2 + 64 + 7
+
+
+def git_index_line(text: str, start: int, end: int) -> bool:
+    """Whether a card match lies in a git diff's "index" line.
+
+    A blob id that happens to be all digits, with the file mode after it
+    ("index d49991e4..45289329 100644"), is 14 digits in two groups, and about one
+    such line in ten passes the Luhn check, so every later turn of a session that
+    read the diff is refused. The match is dropped when the line it lies in is
+    exactly "index <ids>..<id>[ <mode>]": hex ids of 7 to 64 characters, a mode of
+    six octal digits, and the line starting at the text's start, a newline or a
+    JSON "\\n" escape, and ending at the text's end, a newline, a backslash or a
+    quote. ``text`` is ``_fraction_view``'s, which keeps the "..".
+
+    Accepted: a card written in that exact shape, with its first part a hex id
+    after "index " and "..", passes. A card is never written so.
+    """
+    look = text[max(0, start - _GIT_INDEX_LOOK) : start]
+    at = look.rfind("index ")
+    if at < 0:
+        return False
+    at += start - len(look)
+    if not (at == 0 or text[at - 1] in "\r\n" or text[at - 2 : at] == "\\n"):
+        return False
+    line = _GIT_INDEX.match(text, at)
+    if line is None or line.end() < end:
+        return False
+    return line.end() == len(text) or text[line.end()] in "\r\n\\\"'"
+
 
 def number_chain(text: str, start: int, end: int) -> bool:
     """Whether a card match sits in a chain of ``LIST_GROUPS`` or more short groups (#27).
@@ -1364,6 +1401,7 @@ class Scanner:
             if result.entity_type == "CREDIT_CARD" and (
                 consecutive_numbers(fraction, result.start, result.end)
                 or number_chain(fraction, result.start, result.end)
+                or git_index_line(fraction, result.start, result.end)
             ):
                 continue
             matched = view[result.start : result.end]
