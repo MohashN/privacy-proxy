@@ -1517,3 +1517,39 @@ def test_a_long_run_of_index_lines_is_read_in_linear_time():
     started = time.monotonic()
     assert empty_list().inspect([text]) == []
     assert time.monotonic() - started < BLOW_UP_SECONDS
+
+
+# --- A long decimal in a list of long decimals is not a card ---
+
+# A run's output on 2026-12-21: hue and chroma pairs of two colours. The
+# fraction of 211.53018918534056 passes the Luhn check.
+HUE_PAIRS = "(223.1279774389137, 0.09356511666340105) (211.53018918534056, 0.13388753336198864)"
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        HUE_PAIRS,
+        "(211.53018918534056, 0.13388753336198864)",
+        "[0.13388753336198864, 211.53018918534056]",
+        "211.53018918534056 0.13388753336198864",
+        "(-211.53018918534056, -0.13388753336198864)",
+    ],
+)
+def test_a_decimal_in_a_list_of_long_decimals_passes(written):
+    assert empty_list().inspect([written]) == []
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "211.53018918534056",
+        "(211.53018918534056, 2.5)",
+        "211.53018918534056 and 0.13388753336198864",
+        "1.211.53018918534056, 0.13388753336198864",
+        "card 53018918534056, 0.13388753336198864",
+        "Paid.53018918534056, 0.13388753336198864",
+    ],
+)
+def test_a_card_not_inside_a_list_of_long_decimals_is_still_refused(written):
+    assert "CREDIT_CARD" in [d.type for d in empty_list().inspect([written])]
