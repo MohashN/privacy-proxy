@@ -7,6 +7,8 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-21
+
 ### Fixed
 
 - **A long decimal in a list of long decimals no longer refuses as a card.** Code
