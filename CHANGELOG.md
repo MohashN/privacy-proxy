@@ -7,6 +7,17 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **A long decimal in a list of long decimals no longer refuses as a card.** Code
+  and its output print points and colours as full floats, such as
+  `(211.53018918534056, 0.13388753336198864)`, and the digits after a point pass
+  the Luhn check about one time in ten. A card match that is the whole fraction of
+  a decimal now passes when another decimal with at least eight digits after its
+  point sits right before or after it, with only list punctuation (a comma,
+  semicolon, space, bracket or parenthesis) between them. `1.<card>` alone, beside
+  a short decimal, or after another word is still refused.
+
 ## [0.1.9] - 2026-12-20
 
 ### Fixed

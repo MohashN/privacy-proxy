@@ -359,6 +359,45 @@ def zero_point_fraction(fraction_view: str, start: int, end: int) -> bool:
     return run is not None and run.end() == end
 
 
+# Another decimal with at least eight digits after its point, joined to a number
+# by list punctuation only: a comma, semicolon, space, bracket or parenthesis.
+_LIST_GAP = r"[ ,;()\[\]]{1,6}"
+_LONG_DECIMAL = r"-?[0-9]+\.[0-9]{8,}"
+_FLOAT_AFTER = re.compile(_LIST_GAP + _LONG_DECIMAL + r"(?![0-9.])")
+_FLOAT_BEFORE = re.compile(r"(?<![0-9.])" + _LONG_DECIMAL + _LIST_GAP + r"$")
+
+
+def float_list_member(fraction_view: str, start: int, end: int) -> bool:
+    """Whether a card match is the fraction of a decimal in a list of decimals.
+
+    Code and its output print points and coordinates as long floats,
+    "(211.53018918534056, 0.13388753336198864)", and the digits after a point read
+    as a card about one time in ten. A card is not written inside such a list.
+
+    All of these hold, or the match is still refused: a digit and "." come right
+    before it, with no "." before that number; its digits are one unbroken run
+    that ends where the match ends; right before or after the number, with only
+    list punctuation between, sits another decimal with at least eight digits
+    after its point. "1.4111111111111111" alone, or beside "2.5", is still refused.
+
+    Accepted: a card written as the fraction of a decimal next to another long
+    decimal, "(1.4111111111111111, 0.12345678)", passes.
+    """
+    if start < 2 or not _DECIMAL_POINT.fullmatch(fraction_view[start - 2 : start]):
+        return False
+    run = _DIGIT_RUN_AT.match(fraction_view, start)
+    if run is None or run.end() != end:
+        return False
+    number_start = start - 1 - len(_integer_digits(fraction_view, start - 1))
+    if number_start > 0 and fraction_view[number_start - 1] == ".":
+        return False
+    if number_start > 0 and fraction_view[number_start - 1] == "-":
+        number_start -= 1
+    if _FLOAT_AFTER.match(fraction_view, end, min(len(fraction_view), end + 64)):
+        return True
+    return _FLOAT_BEFORE.search(fraction_view[max(0, number_start - 64) : number_start]) is not None
+
+
 def _dash_view(text: str) -> str:
     """``text`` as the deny-list's split-run search reads it (#24, #43).
 
@@ -1420,6 +1459,7 @@ class Scanner:
                 consecutive_numbers(fraction, result.start, result.end)
                 or number_chain(fraction, result.start, result.end)
                 or git_index_line(fraction, result.start, result.end)
+                or float_list_member(fraction, result.start, result.end)
             ):
                 continue
             matched = view[result.start : result.end]
